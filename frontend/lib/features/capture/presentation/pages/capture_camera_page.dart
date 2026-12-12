@@ -222,11 +222,12 @@ class _CaptureCameraPageState extends State<CaptureCameraPage> with WidgetsBindi
   /// Keeps only the area inside the on-screen outline (not the whole frame).
   Future<String> _cropToFrame(String path) {
     final view = _viewSize == Size.zero ? MediaQuery.of(context).size : _viewSize;
-    final frame = SurfaceOutline.frameRect(view, widget.surface);
-    var region = SurfaceOutline.path(widget.surface, frame).getBounds();
-    region = region
-        .inflate(math.max(region.width, region.height) * 0.04)
-        .intersect(Offset.zero & view);
+    final region = widget.surface.cropRegion(view);
+    // Preview is shown portrait: width / height = previewSize.height / .width.
+    final ps = _cam?.value.previewSize;
+    final previewAspect = (ps == null || ps.width == 0)
+        ? null
+        : math.min(ps.width, ps.height) / math.max(ps.width, ps.height);
     return cropImageToViewRegion(
       path: path,
       viewWidth: view.width,
@@ -235,6 +236,7 @@ class _CaptureCameraPageState extends State<CaptureCameraPage> with WidgetsBindi
       top: region.top,
       right: region.right,
       bottom: region.bottom,
+      previewAspect: previewAspect,
     );
   }
 
@@ -584,7 +586,17 @@ class _ReviewPage extends StatelessWidget {
       body: SafeArea(
         child: Column(
           children: [
-            Expanded(child: InteractiveViewer(child: Center(child: Image.file(File(quality.path))))),
+            Expanded(
+              child: InteractiveViewer(
+                maxScale: 4,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: CroppedSurfacePreview(surface: surface, path: quality.path),
+                  ),
+                ),
+              ),
+            ),
             if (_rejected)
               SurfaceRejectedBanner(result: check!)
             else if (check == null)
@@ -681,4 +693,63 @@ class SurfaceRejectedBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shows the kept photo ONLY inside the surface outline (oval for the mouth,
+/// eye shape for the eye, nail shape for the nail). Everything outside the
+/// outline stays black, so the review shows just the captured area.
+class CroppedSurfacePreview extends StatelessWidget {
+  const CroppedSurfacePreview({super.key, required this.surface, required this.path});
+  final BodySurface surface;
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: surface.cropAspect,
+      child: LayoutBuilder(builder: (context, c) {
+        final box = c.biggest;
+        final shape = surface.outlineInBox(box);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipPath(
+              clipper: _PathClipper(shape),
+              child: Image.file(File(path), fit: BoxFit.cover, gaplessPlayback: true),
+            ),
+            IgnorePointer(
+              child: CustomPaint(painter: _ShapeStrokePainter(shape)),
+            ),
+          ],
+        );
+      }),
+    );
+  }
+}
+
+class _PathClipper extends CustomClipper<Path> {
+  _PathClipper(this.shape);
+  final Path shape;
+  @override
+  Path getClip(Size size) => shape;
+  @override
+  bool shouldReclip(_PathClipper old) => old.shape != shape;
+}
+
+class _ShapeStrokePainter extends CustomPainter {
+  _ShapeStrokePainter(this.shape);
+  final Path shape;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..color = Colors.white70,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ShapeStrokePainter old) => old.shape != shape;
 }

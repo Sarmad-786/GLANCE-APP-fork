@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:glance_app/features/capture/domain/entities/body_surface.dart';
 
@@ -67,6 +70,46 @@ class SurfaceOutline {
         }
         return _union(parts);
     }
+  }
+}
+
+/// The photo kept after capture covers [cropRegion] (the outline's bounds
+/// plus a small margin). These helpers redraw the outline inside that photo,
+/// so the review screen can show ONLY the area inside the outline.
+extension SurfaceOutlineCrop on BodySurface {
+  static const double cropMargin = 0.04;
+
+  /// Area of the camera view that is cut out of the photo.
+  Rect cropRegion(Size view) {
+    final frame = SurfaceOutline.frameRect(view, this);
+    final b = SurfaceOutline.path(this, frame).getBounds();
+    return b.inflate(math.max(b.width, b.height) * cropMargin).intersect(Offset.zero & view);
+  }
+
+  /// Width / height of the cropped photo (before any view clipping).
+  double get cropAspect {
+    const ref = Size(1000, 4000);
+    final frame = SurfaceOutline.frameRect(ref, this);
+    final b = SurfaceOutline.path(this, frame).getBounds();
+    final r = b.inflate(math.max(b.width, b.height) * cropMargin);
+    return r.width / r.height;
+  }
+
+  /// The outline shape scaled into a box of [box] (the cropped photo).
+  Path outlineInBox(Size box) {
+    const ref = Size(1000, 4000);
+    final frame = SurfaceOutline.frameRect(ref, this);
+    final b = SurfaceOutline.path(this, frame).getBounds();
+    final r = b.inflate(math.max(b.width, b.height) * cropMargin);
+    final sx = box.width / r.width, sy = box.height / r.height;
+    // Column-major 4x4: scale, then move the region's corner to (0, 0).
+    final m = Float64List.fromList(<double>[
+      sx, 0, 0, 0, //
+      0, sy, 0, 0, //
+      0, 0, 1, 0, //
+      -r.left * sx, -r.top * sy, 0, 1,
+    ]);
+    return SurfaceOutline.path(this, frame).transform(m);
   }
 }
 

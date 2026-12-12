@@ -18,9 +18,11 @@ Future<String> cropImageToViewRegion({
   required double top,
   required double right,
   required double bottom,
+  double? previewAspect,
 }) {
   return Isolate.run(
-    () => _crop(path, viewWidth, viewHeight, left, top, right, bottom),
+    () => _crop(path, viewWidth, viewHeight, left, top, right, bottom,
+        previewAspect: previewAspect),
   );
 }
 
@@ -45,12 +47,33 @@ String _crop(
   double l,
   double t,
   double r,
-  double b,
-) {
+  double b, {
+  double? previewAspect,
+}) {
   final bytes = File(srcPath).readAsBytesSync();
   var image = im.decodeImage(bytes);
   if (image == null) throw const FormatException('Unsupported image');
   image = im.bakeOrientation(image);
+
+  // Many Android phones save a 4:3 photo while the live preview is 16:9 (or
+  // the other way round). The preview only shows the centre of the photo,
+  // so first cut the photo to the preview's shape; otherwise the outline
+  // would map to the wrong place and too much background would be kept.
+  final pa = previewAspect;
+  if (vw > 0 && vh > 0 && pa != null && pa > 0) {
+    final ia = image.width / image.height;
+    if ((ia - pa).abs() / pa > 0.02) {
+      if (ia > pa) {
+        final nw = (image.height * pa).round();
+        image = im.copyCrop(image,
+            x: (image.width - nw) ~/ 2, y: 0, width: nw, height: image.height);
+      } else {
+        final nh = (image.width / pa).round();
+        image = im.copyCrop(image,
+            x: 0, y: (image.height - nh) ~/ 2, width: image.width, height: nh);
+      }
+    }
+  }
 
   final double w = image.width.toDouble();
   final double h = image.height.toDouble();
@@ -84,6 +107,9 @@ String _crop(
   final int ch = math.max(1, math.min(image.height - y, ((fb - ft) * h).round()));
 
   final cropped = im.copyCrop(image, x: x, y: y, width: cw, height: ch);
+  // Pixels are already upright: drop the EXIF orientation so viewers do not
+  // rotate the crop a second time.
+  cropped.exif.imageIfd.orientation = null;
 
   final dot = srcPath.lastIndexOf('.');
   final base = dot > 0 ? srcPath.substring(0, dot) : srcPath;
