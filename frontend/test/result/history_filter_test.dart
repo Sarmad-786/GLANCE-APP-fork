@@ -5,14 +5,17 @@ import 'package:glance_app/core/demo/demo_store.dart' show RiskLevel;
 import 'package:glance_app/features/history/data/models/assessment_summary_model.dart';
 import 'package:glance_app/features/history/domain/usecases/filter_history.dart';
 
-AssessmentSummaryModel _row(String id, DateTime at, String? risk) => AssessmentSummaryModel(
+AssessmentSummaryModel _row(String id, DateTime at, String? risk,
+        {String code = 'A7K9P2', String? condition}) =>
+    AssessmentSummaryModel(
       assessmentId: id,
       sessionCode: 'PAT-$id',
       status: 'completed',
-      patientCode: 'A7K9P2',
+      patientCode: code,
       patientName: 'Ali',
       createdAt: at,
       riskLevelText: risk,
+      topCondition: condition,
     );
 
 void main() {
@@ -49,5 +52,43 @@ void main() {
   test('a range with no screenings returns empty', () {
     final f = HistoryFilter(range: DateTimeRange(start: DateTime(2025, 1, 1), end: DateTime(2025, 1, 31)));
     expect(f.apply(rows), isEmpty);
+  });
+
+  group('patient identifier and condition category (FR-1.40)', () {
+    final mixed = [
+      _row('a', DateTime(2026, 12, 1), 'High', code: 'A7K9P2', condition: 'ANEMIA'),
+      _row('b', DateTime(2026, 12, 2), 'Low', code: 'B3X8Q1', condition: 'JAUNDICE'),
+      _row('c', DateTime(2026, 12, 3), null, code: 'B3X8Q1'),
+    ];
+
+    test('patient ID matches part of the code, any case', () {
+      expect(const HistoryFilter(patientId: 'b3x').apply(mixed).map((r) => r.assessmentId), ['c', 'b']);
+      expect(const HistoryFilter(patientId: '  ').isActive, isFalse);
+      expect(const HistoryFilter(patientId: 'ZZZ').apply(mixed), isEmpty);
+    });
+
+    test('condition category (multi-select); unanalysed rows never match', () {
+      expect(const HistoryFilter(conditions: {'ANEMIA'}).apply(mixed).map((r) => r.assessmentId), ['a']);
+      expect(const HistoryFilter(conditions: {'ANEMIA', 'JAUNDICE'}).apply(mixed).map((r) => r.assessmentId), ['b', 'a']);
+    });
+
+    test('patient ID + condition combine', () {
+      const f = HistoryFilter(patientId: 'B3X8Q1', conditions: {'JAUNDICE'});
+      expect(f.isActive, isTrue);
+      expect(f.apply(mixed).map((r) => r.assessmentId), ['b']);
+    });
+
+    test('top_condition and surface_types are read from the API row', () {
+      final r = AssessmentSummaryModel.fromJson({
+        'assessment_id': 'x',
+        'patient_code': 'A7K9P2',
+        'created_at': '2026-12-01T10:00:00Z',
+        'top_condition': 'PALMAR_ERYTHEMA',
+        'surface_types': ['conjunctiva'],
+      });
+      expect(r.topCondition, 'PALMAR_ERYTHEMA');
+      expect(r.topConditionLabel, 'Palmar erythema');
+      expect(r.surfaceTypes, ['conjunctiva']);
+    });
   });
 }

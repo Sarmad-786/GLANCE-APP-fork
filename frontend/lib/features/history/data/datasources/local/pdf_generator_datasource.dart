@@ -266,11 +266,16 @@ class ReportPdfBuilder {
     final label = bodySurfaceFromApi(surfaceType)?.label ?? surfaceType;
     final hm = hms.isEmpty ? null : hms.first;
     final contribution = hm?.contribution;
+    final uncertainty = hm?.uncertainty; // FR-1.33, per surface
+    final extras = [
+      if (contribution != null) 'surface contribution ${pct(contribution)}',
+      if (uncertainty != null) 'uncertainty ${pct(uncertainty)}',
+    ];
     return pw.Container(
       margin: const pw.EdgeInsets.only(bottom: 10),
       child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Text(
-          contribution == null ? label : '$label  (surface contribution ${pct(contribution)})',
+          extras.isEmpty ? label : '$label  (${extras.join(', ')})',
           style: pw.TextStyle(font: bold, fontSize: 10.5),
         ),
         pw.SizedBox(height: 4),

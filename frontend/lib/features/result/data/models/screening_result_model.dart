@@ -16,6 +16,17 @@ RiskLevel? riskLevelFromApi(String? value) {
   return null;
 }
 
+/// Condition codes the model reports (FR-1.40 condition categories).
+const List<String> kConditionCodes = ['ANEMIA', 'JAUNDICE', 'CYANOSIS', 'DEHYDRATION', 'PALMAR_ERYTHEMA'];
+
+/// "PALMAR_ERYTHEMA" -> "Palmar erythema".
+String conditionLabel(String code) {
+  final words = code.toLowerCase().split('_').where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) return code;
+  final text = words.join(' ');
+  return text[0].toUpperCase() + text.substring(1);
+}
+
 /// 'oral_cavity' (server) -> [BodySurface.oral] (app). Null if unknown.
 BodySurface? bodySurfaceFromApi(String value) {
   for (final s in BodySurface.values) {
@@ -39,12 +50,7 @@ class ConditionPredictionModel {
   final double confidence; // 0..1
 
   /// "PALMAR_ERYTHEMA" -> "Palmar erythema"
-  String get label {
-    final words = conditionCode.toLowerCase().split('_').where((w) => w.isNotEmpty).toList();
-    if (words.isEmpty) return conditionCode;
-    final text = words.join(' ');
-    return text[0].toUpperCase() + text.substring(1);
-  }
+  String get label => conditionLabel(conditionCode);
 
   factory ConditionPredictionModel.fromJson(Map<String, dynamic> json) => ConditionPredictionModel(
         conditionCode: json['condition_code']?.toString() ?? '',
@@ -60,12 +66,14 @@ class HeatmapModel {
     required this.imageId,
     required this.surfaceType,
     this.contribution,
+    this.uncertainty,
   });
 
   final String heatmapId;
   final String imageId;
   final String surfaceType; // e.g. conjunctiva
   final double? contribution; // 0..1, share of this surface in the result
+  final double? uncertainty; // 0..1, model uncertainty for this surface (FR-1.33)
 
   BodySurface? get surface => bodySurfaceFromApi(surfaceType);
   String get surfaceLabel => surface?.label ?? surfaceType;
@@ -75,6 +83,7 @@ class HeatmapModel {
         imageId: json['image_id']?.toString() ?? '',
         surfaceType: json['surface_type']?.toString() ?? '',
         contribution: (json['surface_contribution'] as num?)?.toDouble(),
+        uncertainty: (json['surface_uncertainty'] as num?)?.toDouble(),
       );
 }
 

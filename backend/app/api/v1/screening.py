@@ -42,6 +42,8 @@ class SurfaceHeatmapOut(BaseModel):
     image_id: UUID
     surface_type: str
     surface_contribution: Optional[float]
+    # FR-1.33: the model's uncertainty for this one surface (0..1).
+    surface_uncertainty: Optional[float] = None
     heatmap_url: str
 
 class AIResultOut(BaseModel):
@@ -92,6 +94,34 @@ class AssessmentHistoryItemOut(BaseModel):
     risk_level: Optional[str] = None
     verdict_status: Optional[VerdictStatusEnum] = None
     created_at: datetime
+    # FR-1.40 "condition category": the top predicted condition (e.g. ANEMIA)
+    # and the surfaces screened, so the app can filter by them.
+    top_condition: Optional[str] = None
+    surface_types: List[str] = []
+
+
+def _float_or_none(encrypted: Optional[str]) -> Optional[float]:
+    if not encrypted:
+        return None
+    try:
+        return float(decrypt_field(encrypted))
+    except (TypeError, ValueError):
+        return None
+
+
+def _top_condition(ai_result) -> Optional[str]:
+    """The ONE condition shown on the results screen: highest risk score,
+    ties broken by higher confidence (same rule as the app)."""
+    if not ai_result or not ai_result.predictions:
+        return None
+    best = max(
+        ai_result.predictions,
+        key=lambda p: (
+            _float_or_none(p.risk_score) or 0.0,
+            _float_or_none(p.confidence) or 0.0,
+        ),
+    )
+    return best.condition_code
 
 # --- Endpoints ---
 @router.post("/assessments/{assessment_id}/analyze", status_code=status.HTTP_202_ACCEPTED)
@@ -178,6 +208,7 @@ def get_assessment_detail(
                     image_id=hm.image_id,
                     surface_type=hm.surface_image.surface_type.value,
                     surface_contribution=hm.surface_contribution,
+                    surface_uncertainty=_float_or_none(hm.surface_image.uncertainty),
                     heatmap_url=f"/v1/heatmaps/{hm.heatmap_id}",
                 )
                 for hm in a.ai_result.heatmaps
@@ -256,6 +287,8 @@ def list_assessment_history(
                 risk_level=r_level,
                 verdict_status=v_status,
                 created_at=a.created_at,
+                top_condition=_top_condition(a.ai_result),
+                surface_types=sorted({img.surface_type.value for img in a.surface_images}),
             )
         )
     return items

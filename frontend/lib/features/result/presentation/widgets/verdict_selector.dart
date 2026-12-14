@@ -51,11 +51,11 @@ class _VerdictPanelState extends State<VerdictPanel> {
     final choice = _choice;
     final comment = _comment.text.trim();
     if (choice == null) {
-      setState(() => _error = 'Please choose Confirm or Reject.');
+      setState(() => _error = 'Please choose Confirm AI Result or Reject AI Result.');
       return;
     }
     if (choice == VerdictModel.reject && comment.length < VerdictPanel.minRejectChars) {
-      setState(() => _error = 'A comment of at least ${VerdictPanel.minRejectChars} characters is required when rejecting.');
+      setState(() => _error = 'A comment of at least ${VerdictPanel.minRejectChars} characters is required when rejecting the AI result.');
       return;
     }
     setState(() {
@@ -79,7 +79,8 @@ class _VerdictPanelState extends State<VerdictPanel> {
 
   Widget _choiceButton(String value, String label, IconData icon, Color color) {
     final selected = _choice == value;
-    return Expanded(
+    return SizedBox(
+      width: double.infinity,
       child: OutlinedButton.icon(
         onPressed: _saving ? null : () => setState(() {
           _choice = value;
@@ -120,13 +121,11 @@ class _VerdictPanelState extends State<VerdictPanel> {
             style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              _choiceButton(VerdictModel.confirm, 'Confirm', Icons.check_circle_outline, AppColors.riskLow),
-              const SizedBox(width: 10),
-              _choiceButton(VerdictModel.reject, 'Reject', Icons.cancel_outlined, AppColors.riskHigh),
-            ],
-          ),
+          // FR-1.57.1: the two options carry the exact wording from the spec.
+          // Stacked so the longer labels never get cut on small phones.
+          _choiceButton(VerdictModel.confirm, 'Confirm AI Result', Icons.check_circle_outline, AppColors.riskLow),
+          const SizedBox(height: 10),
+          _choiceButton(VerdictModel.reject, 'Reject AI Result', Icons.cancel_outlined, AppColors.riskHigh),
           const SizedBox(height: 12),
           TextField(
             controller: _comment,

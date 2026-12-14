@@ -57,4 +57,35 @@ void main() {
     expect(find.text('Result pending'), findsOneWidget);
     expect(find.byKey(const ValueKey('export-pdf')), findsNothing);
   });
+
+  testWidgets('FR-1.33 uncertainty on each surface card; FR-1.57.1 verdict labels', (tester) async {
+    final d = AssessmentDetailModel.fromJson({
+      'assessment_id': 'a1',
+      'session_code': 'PAT-20261119-001',
+      'status': 'completed',
+      'patient_code': 'A7K9P2',
+      'patient_name': 'Ali',
+      'patient_age': 40,
+      'patient_sex': 'Male',
+      'ai_result': {
+        'risk_level': 'High',
+        'uncertainty': 0.2,
+        'predictions': [
+          {'condition_code': 'ANEMIA', 'risk_score': 0.8, 'confidence': 0.9},
+        ],
+        'heatmaps': [
+          {'heatmap_id': 'h1', 'image_id': 'i1', 'surface_type': 'conjunctiva', 'surface_uncertainty': 0.31},
+          {'heatmap_id': 'h2', 'image_id': 'i2', 'surface_type': 'fingernails'}, // older row: falls back to overall
+        ],
+      },
+    });
+    await _pump(tester, d);
+    expect(find.byKey(const ValueKey('surface-uncertainty-h1')), findsOneWidget);
+    expect(find.text('Uncertainty: 31%'), findsOneWidget);
+    expect(find.text('Uncertainty: 20%'), findsOneWidget);
+    expect(find.text('Confirm AI Result'), findsOneWidget);
+    expect(find.text('Reject AI Result'), findsOneWidget);
+    expect(find.text('Confirm'), findsNothing);
+    await tester.pump(const Duration(seconds: 2)); // let heatmap loads finish
+  });
 }

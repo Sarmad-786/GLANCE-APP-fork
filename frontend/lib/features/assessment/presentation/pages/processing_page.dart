@@ -12,6 +12,11 @@ import 'package:glance_app/shared/widgets/primary_button.dart';
 ///   1. POST /assessments/{id}/analyze   -> 202, status "analyzing"
 ///   2. poll GET /assessments/{id} every ~1.5 s until "completed" or "failed"
 ///   3. open the Results screen with the decrypted result
+///
+/// FR-1.30: once the server says "analyzing" the job runs on the server, so
+/// the clinician may leave this screen (back button or "Continue in
+/// background"). The result then arrives as a push notification (FR-1.18)
+/// and in History.
 class ProcessingPage extends StatefulWidget {
   const ProcessingPage({super.key, required this.session, this.api});
   final ScreeningSession session;
@@ -42,6 +47,21 @@ class _ProcessingPageState extends State<ProcessingPage> {
   void initState() {
     super.initState();
     _run();
+  }
+
+  /// True once the server accepted the job (status "analyzing").
+  bool get _dispatched => _step >= 2 && _error == null;
+
+  /// Leave while the server keeps working; go back to Home.
+  void _leave() {
+    DemoStore.I.finishDraft(widget.session); // no longer a draft on the server
+    HistoryStore.I.refresh(); // shows the row as "analyzing" until it is done
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(
+        content: Text('Analysis continues in the background. You will be notified when the result is ready.'),
+      ));
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   void _fail(String message) {
@@ -122,7 +142,12 @@ class _ProcessingPageState extends State<ProcessingPage> {
   Widget build(BuildContext context) {
     final failed = _error != null;
     return PopScope(
-      canPop: failed, // no going back while the server is working
+      // Before the job is accepted, back would drop the upload half way.
+      // After that the server owns the job, so leaving is fine (FR-1.30).
+      canPop: failed,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _dispatched) _leave();
+      },
       child: Scaffold(
         appBar: failed ? AppBar(backgroundColor: Colors.transparent) : null,
         body: Center(
@@ -170,6 +195,21 @@ class _ProcessingPageState extends State<ProcessingPage> {
                 ],
               ),
             ),
+          if (_dispatched) ...[
+            const SizedBox(height: 24),
+            const Text(
+              'You can leave this screen. The analysis keeps running and you will be notified when it is done.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.4),
+            ),
+            const SizedBox(height: 10),
+            TextButton.icon(
+              key: const Key('processing-leave'),
+              onPressed: _leave,
+              icon: const Icon(Icons.home_outlined),
+              label: const Text('Continue in background'),
+            ),
+          ],
         ],
       );
 }
