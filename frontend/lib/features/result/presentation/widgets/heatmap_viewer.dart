@@ -6,11 +6,14 @@ import 'package:glance_app/core/network/api_exception.dart';
 import 'package:glance_app/core/theme/app_colors.dart';
 import 'package:glance_app/features/result/data/datasources/remote/result_remote_datasource.dart';
 import 'package:glance_app/features/result/data/models/screening_result_model.dart';
+import 'package:glance_app/features/result/presentation/widgets/heatmap_toggle.dart';
 
 /// One surface: the captured photo (when it is still on this phone) with the
 /// Grad-CAM heatmap PNG from GET /v1/heatmaps/{id} drawn on top.
 /// The heatmap is protected, so it is downloaded with the Bearer token and
 /// shown from memory (Image.memory), as the guide says (Step 3.1).
+/// The heatmap starts Off; the clinician turns it On to see it and Off again
+/// to look at the plain photo, as often as they like.
 class HeatmapViewer extends StatefulWidget {
   const HeatmapViewer({
     super.key,
@@ -32,7 +35,7 @@ class HeatmapViewer extends StatefulWidget {
 
 class _HeatmapViewerState extends State<HeatmapViewer> {
   late Future<Uint8List> _bytes;
-  bool _show = true;
+  bool _show = false;
 
   @override
   void initState() {
@@ -49,6 +52,23 @@ class _HeatmapViewerState extends State<HeatmapViewer> {
       File(path),
       fit: BoxFit.cover,
       errorBuilder: (_, __, ___) => Container(color: const Color(0xFF1E2A36)),
+    );
+  }
+
+  /// Shown while the heatmap is Off. Over a photo it is a small chip so the
+  /// photo stays visible; with no photo (opened from History) it is centred.
+  Widget _offHint() {
+    const text = Text('Heatmap off. Tap On to show it.',
+        style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600));
+    if (widget.localImagePath == null) return const Center(child: text);
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(999)),
+        child: text,
+      ),
     );
   }
 
@@ -81,7 +101,8 @@ class _HeatmapViewerState extends State<HeatmapViewer> {
                 ),
               ),
               const Text('Heatmap', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-              Switch(value: _show, onChanged: (v) => setState(() => _show = v)),
+              const SizedBox(width: 8),
+              HeatmapToggle(isOn: _show, onChanged: (v) => setState(() => _show = v)),
             ],
           ),
           const SizedBox(height: 8),
@@ -96,6 +117,7 @@ class _HeatmapViewerState extends State<HeatmapViewer> {
                   FutureBuilder<Uint8List>(
                     future: _bytes,
                     builder: (context, snap) {
+                      if (!_show) return _offHint();
                       if (snap.connectionState != ConnectionState.done) {
                         return const Center(child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white));
                       }
@@ -118,7 +140,6 @@ class _HeatmapViewerState extends State<HeatmapViewer> {
                           ),
                         );
                       }
-                      if (!_show) return const SizedBox.shrink();
                       return Image.memory(
                         snap.data!,
                         fit: BoxFit.cover,
