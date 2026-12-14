@@ -20,6 +20,7 @@ class HeatmapViewer extends StatefulWidget {
     required this.heatmap,
     required this.api,
     this.localImagePath,
+    this.fallbackUncertainty,
   });
 
   final HeatmapModel heatmap;
@@ -28,6 +29,10 @@ class HeatmapViewer extends StatefulWidget {
   /// The photo taken in this session. Null when opened later from History
   /// (the server never sends the original photo back).
   final String? localImagePath;
+
+  /// Overall uncertainty, shown when the server has no per-surface value
+  /// (older results). With one surface per screening they are the same.
+  final double? fallbackUncertainty;
 
   @override
   State<HeatmapViewer> createState() => _HeatmapViewerState();
@@ -76,6 +81,7 @@ class _HeatmapViewerState extends State<HeatmapViewer> {
   Widget build(BuildContext context) {
     final h = widget.heatmap;
     final share = h.contribution;
+    final uncertainty = h.uncertainty ?? widget.fallbackUncertainty;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
@@ -97,6 +103,13 @@ class _HeatmapViewerState extends State<HeatmapViewer> {
                     if (share != null)
                       Text('Contribution to result: ${(share * 100).round()}%',
                           style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    // FR-1.33: how reliable the prediction is for THIS surface.
+                    if (uncertainty != null)
+                      Text(
+                        'Uncertainty: ${(uncertainty * 100).round()}%',
+                        key: ValueKey('surface-uncertainty-${h.heatmapId}'),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary),
+                      ),
                   ],
                 ),
               ),

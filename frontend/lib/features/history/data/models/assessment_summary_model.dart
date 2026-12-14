@@ -12,6 +12,8 @@ class AssessmentSummaryModel {
     required this.createdAt,
     this.riskLevelText,
     this.verdictStatus,
+    this.topCondition,
+    this.surfaceTypes = const [],
   });
 
   final String assessmentId;
@@ -22,6 +24,15 @@ class AssessmentSummaryModel {
   final String? riskLevelText; // Low | Moderate | High (null until analysed)
   final String? verdictStatus; // Confirm | Reject | null
   final DateTime createdAt;
+
+  /// Top predicted condition code, e.g. ANEMIA (null until analysed).
+  final String? topCondition;
+
+  /// Surfaces screened, e.g. [conjunctiva].
+  final List<String> surfaceTypes;
+
+  /// "PALMAR_ERYTHEMA" -> "Palmar erythema".
+  String? get topConditionLabel => topCondition == null ? null : conditionLabel(topCondition!);
 
   RiskLevel? get risk => riskLevelFromApi(riskLevelText);
   bool get isCompleted => status == 'completed';
@@ -34,6 +45,8 @@ class AssessmentSummaryModel {
         patientName: json['patient_name']?.toString() ?? '',
         riskLevelText: json['risk_level']?.toString(),
         verdictStatus: json['verdict_status']?.toString(),
+        topCondition: (json['top_condition'] as String?)?.toUpperCase(),
+        surfaceTypes: [for (final s in (json['surface_types'] as List<dynamic>? ?? const [])) s.toString()],
         createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '')?.toLocal() ?? DateTime.now(),
       );
 }

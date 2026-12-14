@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:glance_app/core/network/dio_client.dart';
 import 'package:glance_app/core/services/auth_session.dart';
 
-/// Wraps the whole app. After 14 minutes without a touch it asks
+/// Wraps the whole app. After 15 minutes without a touch it asks
 /// "Session expiring, do you want to continue?" (FR-1.8). The access token
-/// lives 15 minutes, so "Continue" calls POST /auth/refresh.
+/// lives 15 minutes and is renewed with the refresh token, so "Continue" calls POST /auth/refresh.
 class SessionGuard extends StatefulWidget {
   const SessionGuard({super.key, required this.navigatorKey, required this.child});
   final GlobalKey<NavigatorState> navigatorKey;
@@ -17,7 +17,7 @@ class SessionGuard extends StatefulWidget {
 }
 
 class _SessionGuardState extends State<SessionGuard> {
-  static const Duration _idleLimit = Duration(minutes: 14);
+  static const Duration _idleLimit = Duration(minutes: 15);
 
   Timer? _timer;
   bool _dialogOpen = false;

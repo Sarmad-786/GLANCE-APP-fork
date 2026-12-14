@@ -2,22 +2,46 @@ import 'package:flutter/material.dart' show DateTimeRange;
 import 'package:glance_app/core/demo/demo_store.dart' show RiskLevel;
 import 'package:glance_app/features/history/data/models/assessment_summary_model.dart';
 
-/// FR-1.40: filter past screenings by date range and condition (risk)
-/// category. Patient identifier filtering is the server-side search box.
+/// FR-1.40: filter past screenings by date range, patient identifier or
+/// condition category (the top predicted condition, e.g. Anemia). The risk
+/// level filter is kept as an extra. All filters combine (AND).
 /// Pure function, so it is unit-tested without widgets.
 class HistoryFilter {
-  const HistoryFilter({this.range, this.risks = const {}});
+  const HistoryFilter({
+    this.range,
+    this.patientId = '',
+    this.conditions = const {},
+    this.risks = const {},
+  });
 
   /// Inclusive on both days (local time).
   final DateTimeRange? range;
 
-  /// Empty = all categories.
+  /// Patient identifier (6-character patient code). Part of the code is
+  /// enough; case is ignored. Empty = any patient.
+  final String patientId;
+
+  /// Condition codes, e.g. {ANEMIA}. Empty = all conditions.
+  final Set<String> conditions;
+
+  /// Empty = all risk levels.
   final Set<RiskLevel> risks;
 
-  bool get isActive => range != null || risks.isNotEmpty;
+  bool get isActive => range != null || patientId.trim().isNotEmpty || conditions.isNotEmpty || risks.isNotEmpty;
 
-  HistoryFilter copyWith({DateTimeRange? range, bool clearRange = false, Set<RiskLevel>? risks}) =>
-      HistoryFilter(range: clearRange ? null : (range ?? this.range), risks: risks ?? this.risks);
+  HistoryFilter copyWith({
+    DateTimeRange? range,
+    bool clearRange = false,
+    String? patientId,
+    Set<String>? conditions,
+    Set<RiskLevel>? risks,
+  }) =>
+      HistoryFilter(
+        range: clearRange ? null : (range ?? this.range),
+        patientId: patientId ?? this.patientId,
+        conditions: conditions ?? this.conditions,
+        risks: risks ?? this.risks,
+      );
 
   bool matches(AssessmentSummaryModel r) {
     final range = this.range;
@@ -25,6 +49,12 @@ class HistoryFilter {
       final start = DateTime(range.start.year, range.start.month, range.start.day);
       final endExclusive = DateTime(range.end.year, range.end.month, range.end.day).add(const Duration(days: 1));
       if (r.createdAt.isBefore(start) || !r.createdAt.isBefore(endExclusive)) return false;
+    }
+    final id = patientId.trim().toUpperCase();
+    if (id.isNotEmpty && !r.patientCode.toUpperCase().contains(id)) return false;
+    if (conditions.isNotEmpty) {
+      final c = r.topCondition;
+      if (c == null || !conditions.contains(c.toUpperCase())) return false;
     }
     if (risks.isNotEmpty) {
       final risk = r.risk;

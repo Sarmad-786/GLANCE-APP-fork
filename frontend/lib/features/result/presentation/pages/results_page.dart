@@ -164,6 +164,7 @@ class _ResultsPageState extends State<ResultsPage> {
                 heatmap: h,
                 api: _api,
                 localImagePath: h.surface == null ? null : widget.session?.images[h.surface],
+                fallbackUncertainty: ai.uncertainty,
               ),
           ],
           const SizedBox(height: 8),

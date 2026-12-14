@@ -223,3 +223,27 @@ def test_pdf_report(client, user, assessment, db_session_factory):
     r = client.get(f"/v1/assessments/{aid}/report.pdf", headers=h)
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
     assert assessment["session_code"] in r.headers["content-disposition"]
+
+
+def test_history_has_top_condition_and_surfaces_and_detail_has_surface_uncertainty(client, user, assessment, db_session_factory):
+    """FR-1.40 (condition category filter) and FR-1.33 (uncertainty per surface)."""
+    import uuid
+    from app.db.models import AIScreeningResult, ConditionPrediction, ImageHeatmap, SurfaceImage
+    aid, h = assessment["assessment_id"], user["headers"]
+    _upload(client, h, aid, "fingernails")
+    _complete(db_session_factory, aid)
+    db = db_session_factory()
+    res = db.query(AIScreeningResult).filter(AIScreeningResult.assessment_id == uuid.UUID(aid)).first()
+    db.add(ConditionPrediction(result_id=res.result_id, condition_code="JAUNDICE",
+                               risk_score=encrypt_field("0.95"), confidence=encrypt_field("0.7")))
+    img = db.query(SurfaceImage).filter(SurfaceImage.assessment_id == uuid.UUID(aid)).first()
+    img.uncertainty = encrypt_field("0.21")
+    db.add(ImageHeatmap(result_id=res.result_id, image_id=img.image_id, heatmap_storage_key="k", surface_contribution=1.0))
+    db.commit()
+    db.close()
+
+    row = next(r for r in client.get("/v1/assessments", headers=h).json() if r["assessment_id"] == aid)
+    assert row["top_condition"] == "JAUNDICE"
+    assert row["surface_types"] == ["fingernails"]
+    hm = client.get(f"/v1/assessments/{aid}", headers=h).json()["ai_result"]["heatmaps"][0]
+    assert hm["surface_type"] == "fingernails" and hm["surface_uncertainty"] == 0.21

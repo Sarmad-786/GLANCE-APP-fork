@@ -10,6 +10,7 @@ import 'package:glance_app/features/history/presentation/pages/patient_visits_pa
 import 'package:glance_app/features/history/presentation/widgets/export_list_sheet.dart';
 import 'package:glance_app/features/history/presentation/widgets/filter_bottom_sheet.dart';
 import 'package:glance_app/features/home/presentation/widgets/bottom_nav_bar.dart';
+import 'package:glance_app/features/result/data/models/screening_result_model.dart' show conditionLabel;
 import 'package:glance_app/features/result/presentation/pages/results_page.dart';
 import 'package:glance_app/shared/widgets/risk_badge.dart';
 
@@ -34,7 +35,7 @@ class _HistoryPageState extends State<HistoryPage> {
   bool _searching = false;
   String? _searchError;
 
-  /// FR-1.40: date range + risk category (applied on top of the search).
+  /// FR-1.40: date range, patient ID, condition, risk (on top of the search).
   HistoryFilter _filter = const HistoryFilter();
 
   Future<void> _openFilter() async {
@@ -136,6 +137,10 @@ class _HistoryPageState extends State<HistoryPage> {
     if (range != null) {
       String f(DateTime d) => '${d.day}/${d.month}/${d.year}';
       parts.add('Dates: ${f(range.start)} - ${f(range.end)}');
+    }
+    if (_filter.patientId.trim().isNotEmpty) parts.add('Patient ID: ${_filter.patientId.trim().toUpperCase()}');
+    if (_filter.conditions.isNotEmpty) {
+      parts.add('Condition: ${_filter.conditions.map(conditionLabel).join(', ')}');
     }
     if (_filter.risks.isNotEmpty) {
       parts.add('Risk: ${_filter.risks.map((r) => r.name[0].toUpperCase() + r.name.substring(1)).join(', ')}');
@@ -297,6 +302,7 @@ class _HistoryTile extends StatelessWidget {
         title: Text('${item.patientName} · ${item.patientCode}', style: const TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(
           '${item.sessionCode} · ${d.day}/${d.month}/${d.year}'
+          '${item.topConditionLabel == null ? '' : ' · ${item.topConditionLabel}'}'
           '${verdict == null ? '' : ' · ${verdict == 'Confirm' ? 'Confirmed' : 'Rejected'}'}',
         ),
         trailing: risk == null ? null : RiskBadge(level: risk),

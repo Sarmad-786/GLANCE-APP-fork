@@ -120,9 +120,22 @@ class _PatientFormPageState extends State<PatientFormPage> {
         surface: widget.surface,
       );
       if (!mounted) return;
+      // FR-1.52.1: tell the clinician the screening session now exists.
+      // The messenger sits above the navigator, so the alert stays visible
+      // on the capture screen we open next.
+      final messenger = ScaffoldMessenger.of(context);
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(builder: (_) => SurfaceOverviewPage(session: session)),
       );
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(
+            assessment.sessionCode.isEmpty
+                ? 'Session created'
+                : 'Session created · ${assessment.sessionCode}',
+          ),
+        ));
     } on ApiException catch (e) {
       if (mounted) AppSnackbar.show(context, e.message);
     } finally {
@@ -193,19 +206,39 @@ class _PatientFormPageState extends State<PatientFormPage> {
                 },
               ),
               const SizedBox(height: 16),
-              const Text('Sex', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+              // FR-1.47.5: biological sex is a dropdown (Male, Female, Other).
+              const Text('Sex',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                children: [
-                  for (final s in _sexes)
-                    ChoiceChip(
-                      label: Text(s),
-                      selected: _sex == s,
-                      onSelected: (_) => setState(() => _sex = s),
-                      selectedColor: AppColors.primary.withAlpha(40),
-                    ),
+              DropdownButtonFormField<String>(
+                // Keyed by the value so picking an existing patient refreshes it.
+                key: ValueKey('patient-sex-$_sex'),
+                initialValue: _sex,
+                isExpanded: true,
+                items: [
+                  for (final s in _sexes) DropdownMenuItem<String>(value: s, child: Text(s)),
                 ],
+                onChanged: _saving ? null : (v) => setState(() => _sex = v ?? _sex),
+                style: const TextStyle(fontSize: 15.5, color: AppColors.textPrimary),
+                borderRadius: BorderRadius.circular(14),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.wc_outlined, size: 21, color: AppColors.textSecondary),
+                  filled: true,
+                  fillColor: AppColors.fieldFill,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: AppColors.primary, width: 1.8),
+                  ),
+                ),
               ),
               const SizedBox(height: 18),
               CheckboxListTile(

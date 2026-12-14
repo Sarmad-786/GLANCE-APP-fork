@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:glance_app/core/demo/demo_store.dart' show RiskLevel;
 import 'package:glance_app/core/utils/risk_ui.dart';
 import 'package:glance_app/features/history/domain/usecases/filter_history.dart';
+import 'package:glance_app/features/result/data/models/screening_result_model.dart' show conditionLabel, kConditionCodes;
 
-/// Date range + risk category picker (FR-1.40). Pops the new filter.
+/// FR-1.40 filter: date range, patient identifier, condition category
+/// (+ risk level). Pops the new filter.
 Future<HistoryFilter?> showHistoryFilterSheet(BuildContext context, HistoryFilter current) {
   return showModalBottomSheet<HistoryFilter>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true, // keyboard for the patient ID field
     builder: (ctx) => _FilterSheet(initial: current),
   );
 }
@@ -22,6 +25,13 @@ class _FilterSheet extends StatefulWidget {
 
 class _FilterSheetState extends State<_FilterSheet> {
   late HistoryFilter _f = widget.initial;
+  late final TextEditingController _patientId = TextEditingController(text: widget.initial.patientId);
+
+  @override
+  void dispose() {
+    _patientId.dispose();
+    super.dispose();
+  }
 
   String _fmt(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
@@ -40,8 +50,8 @@ class _FilterSheetState extends State<_FilterSheet> {
   Widget build(BuildContext context) {
     final range = _f.range;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(context).bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -66,7 +76,41 @@ class _FilterSheetState extends State<_FilterSheet> {
                 ),
             ]),
             const SizedBox(height: 14),
-            const Text('Risk category', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('Patient identifier', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            TextField(
+              key: const Key('filter-patient-id'),
+              controller: _patientId,
+              textCapitalization: TextCapitalization.characters,
+              decoration: InputDecoration(
+                hintText: 'Patient ID, e.g. A7K9P2',
+                prefixIcon: const Icon(Icons.badge_outlined),
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onChanged: (v) => _f = _f.copyWith(patientId: v),
+            ),
+            const SizedBox(height: 14),
+            const Text('Condition category', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final c in kConditionCodes)
+                  FilterChip(
+                    key: Key('filter-condition-$c'),
+                    label: Text(conditionLabel(c)),
+                    selected: _f.conditions.contains(c),
+                    onSelected: (on) => setState(() {
+                      final next = {..._f.conditions};
+                      on ? next.add(c) : next.remove(c);
+                      _f = _f.copyWith(conditions: next);
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            const Text('Risk level', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Wrap(
               spacing: 8,
@@ -90,7 +134,10 @@ class _FilterSheetState extends State<_FilterSheet> {
                 child: const Text('Reset'),
               ),
               const Spacer(),
-              FilledButton(onPressed: () => Navigator.pop(context, _f), child: const Text('Apply')),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, _f.copyWith(patientId: _patientId.text.trim())),
+                child: const Text('Apply'),
+              ),
             ]),
           ],
         ),
