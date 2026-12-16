@@ -11,7 +11,7 @@ enum BodySurface {
       'Open wide and show the inside of your mouth (gums and cheeks).',
       'Use bright, even light. Keep the camera 10-15 cm away.'),
   nails('Nail',
-      'Place ONE fingernail close to the camera, against a plain background.',
+      'Hold the phone close so ONE nail fills the outline (not the whole finger).',
       'Remove nail polish. Single nail only, keep it still and in focus.'),
   conjunctiva('Eye (Conjunctiva)',
       'Gently pull the lower eyelid down and look up.',

@@ -319,7 +319,13 @@ class _CaptureCameraPageState extends State<CaptureCameraPage> with WidgetsBindi
       ),
     );
     try {
-      return await _validator.validate(surface: widget.surface, filePath: path);
+      final res = await _validator.validate(surface: widget.surface, filePath: path);
+      // The banner only says "Invalid picture". Log the server's real verdict
+      // (detected class + confidence) so rejections can be diagnosed.
+      debugPrint('[surface-check] expected=${res.expectedSurface} '
+          'detected=${res.detectedSurface} confidence=${res.confidence} '
+          'threshold=${res.threshold} valid=${res.isValid} reason=${res.reason}');
+      return res;
     } on ApiException {
       return null;
     } catch (_) {
@@ -388,7 +394,7 @@ class _CaptureCameraPageState extends State<CaptureCameraPage> with WidgetsBindi
               top: frame.bottom + 30,
               child: Text(
                 widget.surface == BodySurface.nails
-                    ? 'Fit ONE fingernail inside the outline'
+                    ? 'Move closer: the nail should fill the outline, not the whole finger'
                     : 'Fit only the ${widget.surface.label.toLowerCase()} inside the outline',
                 textAlign: TextAlign.center,
                 style: const TextStyle(

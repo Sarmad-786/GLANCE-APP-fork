@@ -17,7 +17,11 @@ class SurfaceOutline {
   static Rect frameRect(Size size, BodySurface s) {
     const top = 150.0, bottom = 190.0;
     final availH = size.height - top - bottom;
-    var w = size.width * 0.82;
+    // The nail outline is smaller on purpose: the validator was trained on
+    // close-up crops of ONE nail. A big outline makes people fill it with the
+    // whole finger (mostly knuckle skin), which the model reads as palm or
+    // scores below the 75% threshold.
+    var w = size.width * (s == BodySurface.nails ? 0.55 : 0.82);
     var h = w / aspect(s);
     if (h > availH * 0.92) {
       h = availH * 0.92;
