@@ -174,22 +174,24 @@ class _SurfaceOverviewPageState extends State<SurfaceOverviewPage> {
   }
 
   Future<void> _openGuide() async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const CaptureGuidePage()),
+    await Navigator.of(context).push<CaptureSource>(
+      MaterialPageRoute<CaptureSource>(builder: (_) => const CaptureGuidePage()),
     );
   }
 
   Future<void> _capture(BodySurface surface) async {
     if (!surface.isActive) return; // Phase 2 surfaces cannot be captured
     // FR-1.53: show the visual guide before the first capture.
+    var source = CaptureSource.camera;
     if (!_guideShown) {
       _guideShown = true;
-      final go = await Navigator.of(context).push<bool>(
+      final go = await Navigator.of(context).push<CaptureSource>(
         MaterialPageRoute(
           builder: (_) => CaptureGuidePage(initialSurface: surface, startCapture: true),
         ),
       );
-      if (go != true || !mounted) return;
+      if (go == null || !mounted) return;
+      source = go;
     }
     final q = await Navigator.of(context).push<QualityResult>(
       MaterialPageRoute(
@@ -198,6 +200,7 @@ class _SurfaceOverviewPageState extends State<SurfaceOverviewPage> {
           surface: surface,
           step: _active.indexOf(surface) + 1,
           total: _active.length,
+          openGalleryFirst: source == CaptureSource.gallery,
         ),
       ),
     );

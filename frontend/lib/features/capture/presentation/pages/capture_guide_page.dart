@@ -10,7 +10,11 @@ import 'package:glance_app/shared/widgets/primary_button.dart';
 /// Visual capture guide (FR-1.53): correct distance, lighting and a sample
 /// reference photo for each ACTIVE surface (Phase 2: Tongue/Palm hidden), shown before capturing.
 ///
-/// Pops with `true` when the user taps the bottom button.
+/// How the user wants to add the photo after reading the guide.
+enum CaptureSource { camera, gallery }
+
+/// Pops with a [CaptureSource] when the user taps a bottom button
+/// ("Got it" just closes it).
 class CaptureGuidePage extends StatefulWidget {
   const CaptureGuidePage({
     super.key,
@@ -209,9 +213,27 @@ class _CaptureGuidePageState extends State<CaptureGuidePage> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-              child: PrimaryButton(
-                label: widget.startCapture ? 'Start capturing' : 'Got it',
-                onPressed: () => Navigator.of(context).pop(true),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PrimaryButton(
+                    label: widget.startCapture ? 'Start capturing' : 'Got it',
+                    onPressed: () => Navigator.of(context)
+                        .pop(widget.startCapture ? CaptureSource.camera : null),
+                  ),
+                  if (widget.startCapture) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('Upload from gallery'),
+                        onPressed: () => Navigator.of(context).pop(CaptureSource.gallery),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],

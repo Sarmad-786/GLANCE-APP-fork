@@ -26,9 +26,14 @@ class CaptureCameraPage extends StatefulWidget {
     required this.step,
     required this.total,
     this.validator,
+    this.openGalleryFirst = false,
   });
   final BodySurface surface;
   final int step, total;
+
+  /// true when the user chose "Upload from gallery" on the guide: the photo
+  /// picker opens right away (the camera stays behind it as a fallback).
+  final bool openGalleryFirst;
 
   /// Server surface pre-check (Option A). Injectable for tests.
   final SurfaceValidationRemoteDataSource? validator;
@@ -58,6 +63,11 @@ class _CaptureCameraPageState extends State<CaptureCameraPage> with WidgetsBindi
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _init();
+    if (widget.openGalleryFirst) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _gallery();
+      });
+    }
   }
 
   @override
@@ -341,7 +351,7 @@ class _CaptureCameraPageState extends State<CaptureCameraPage> with WidgetsBindi
   }
 
   void _showGuide() {
-    Navigator.of(context).push<bool>(
+    Navigator.of(context).push<CaptureSource>(
       MaterialPageRoute(
         builder: (_) => CaptureGuidePage(initialSurface: widget.surface),
       ),
