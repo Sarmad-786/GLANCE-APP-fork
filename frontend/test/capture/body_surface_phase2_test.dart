@@ -33,8 +33,8 @@ void main() {
   });
 
   test('FR-1.23.1: fingernail instructions ask for one single nail', () {
-    expect(BodySurface.nails.instruction.toLowerCase(), contains('one fingernail'));
-    expect(BodySurface.nails.instruction.toLowerCase(), contains('plain background'));
+    expect(BodySurface.nails.instruction.toLowerCase(), contains('one nail'));
+    expect(BodySurface.nails.tip.toLowerCase(), contains('single nail'));
   });
 
   group('submission rules (Table 3.23)', () {

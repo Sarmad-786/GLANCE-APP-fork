@@ -55,4 +55,12 @@ void main() {
     expect(ai.findings, isEmpty);
     expect(ai.topPrediction!.conditionCode, 'ANEMIA');
   });
+
+  test('heatmap title and condition code helpers', () {
+    final h = HeatmapModel.fromJson({'heatmap_id': 'nail_anemia_abc', 'image_id': 'abc', 'surface_type': 'fingernails'});
+    expect(h.title, contains('Anemia model'));
+    expect(HeatmapModel.fromJson({'heatmap_id': '1234', 'surface_type': 'conjunctiva'}).title, isNull);
+    expect(conditionCode('Nail psoriasis'), 'NAIL_PSORIASIS');
+    expect(conditionCode('Anemia'), 'ANEMIA');
+  });
 }

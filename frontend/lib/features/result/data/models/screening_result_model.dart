@@ -27,6 +27,11 @@ String conditionLabel(String code) {
   return text[0].toUpperCase() + text.substring(1);
 }
 
+/// "Nail psoriasis" / "Nail_Psoriasis" / "Anemia" -> "NAIL_PSORIASIS" / "ANEMIA"
+/// (the code the History filter compares; inverse of [conditionLabel]).
+String conditionCode(String label) =>
+    label.trim().toUpperCase().replaceAll(RegExp(r'[\s\-]+'), '_');
+
 /// 'oral_cavity' (server) -> [BodySurface.oral] (app). Null if unknown.
 BodySurface? bodySurfaceFromApi(String value) {
   for (final s in BodySurface.values) {
@@ -187,9 +192,13 @@ class HeatmapModel {
     required this.surfaceType,
     this.contribution,
     this.uncertainty,
+    this.titleText,
   });
 
   final String heatmapId;
+
+  /// Optional title from the server.
+  final String? titleText;
   final String imageId;
   final String surfaceType; // e.g. conjunctiva
   final double? contribution; // 0..1, share of this surface in the result
@@ -198,12 +207,23 @@ class HeatmapModel {
   BodySurface? get surface => bodySurfaceFromApi(surfaceType);
   String get surfaceLabel => surface?.label ?? surfaceType;
 
+  /// Card title: which model made this heatmap. New heatmap ids look like
+  /// nail_disease_<photo id> / nail_anemia_<photo id>. Null for old ids.
+  String? get title {
+    if (titleText != null && titleText!.trim().isNotEmpty) return titleText;
+    final id = heatmapId.toLowerCase();
+    if (id.contains('_anemia_')) return '$surfaceLabel · Anemia model';
+    if (id.contains('_disease_')) return '$surfaceLabel · Disease model';
+    return null;
+  }
+
   factory HeatmapModel.fromJson(Map<String, dynamic> json) => HeatmapModel(
         heatmapId: json['heatmap_id'].toString(),
         imageId: json['image_id']?.toString() ?? '',
         surfaceType: json['surface_type']?.toString() ?? '',
         contribution: (json['surface_contribution'] as num?)?.toDouble(),
         uncertainty: (json['surface_uncertainty'] as num?)?.toDouble(),
+        titleText: json['title']?.toString(),
       );
 }
 
