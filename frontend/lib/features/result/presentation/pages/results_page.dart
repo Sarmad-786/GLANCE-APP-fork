@@ -145,8 +145,14 @@ class _ResultsPageState extends State<ResultsPage> {
           const Text('The AI result is not available for this screening yet.',
               style: TextStyle(color: AppColors.textSecondary))
         else ...[
-          // One surface -> one predicted disease (the model's top prediction).
-          if (ai.topPrediction != null) ...[
+          // Two models (disease + anemia), combined: a disease beats "healthy",
+          // two different findings both show, two "healthy" show once.
+          if (ai.findings.isNotEmpty) ...[
+            Text(ai.findings.length > 1 ? 'Predicted conditions' : 'Predicted condition',
+                style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            for (final f in ai.findings) _FindingTile(key: ValueKey('finding-${f.label}'), finding: f),
+          ] else if (ai.topPrediction != null) ...[
             const Text('Predicted condition', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             _ConditionTile(prediction: ai.topPrediction!),
@@ -313,6 +319,47 @@ class _ConditionTile extends StatelessWidget {
           const SizedBox(height: 6),
           Text('Model confidence ${(prediction.confidence * 100).round()}%',
               style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        ],
+      ),
+    );
+  }
+}
+
+class _FindingTile extends StatelessWidget {
+  const _FindingTile({super.key, required this.finding});
+  final FindingModel finding;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = finding.isHealthy ? AppColors.riskLow : AppColors.riskModerate;
+    final c = finding.confidence;
+    final String? detail = finding.source == 'anemia'
+        ? (finding.anemiaWord == null ? null : 'Anemia ${finding.anemiaWord!.toLowerCase()}')
+        : (c == null ? null : 'Model confidence ${(c * 100).round()}%');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withAlpha(140)),
+      ),
+      child: Row(
+        children: [
+          Icon(finding.isHealthy ? Icons.check_circle_rounded : Icons.warning_amber_rounded, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(finding.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                if (detail != null) ...[
+                  const SizedBox(height: 2),
+                  Text(detail, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );

@@ -92,7 +92,11 @@ class ReportPdfBuilder {
           _patientBlock(data),
           pw.SizedBox(height: 14),
           _riskBlock(ai),
-          if (ai != null && ai.topPrediction != null) ...[
+          if (ai != null && ai.findings.isNotEmpty) ...[
+            pw.SizedBox(height: 14),
+            _sectionTitle(ai.findings.length > 1 ? 'Predicted conditions' : 'Predicted condition'),
+            _findingsTable(ai),
+          ] else if (ai != null && ai.topPrediction != null) ...[
             pw.SizedBox(height: 14),
             _sectionTitle('Predicted condition'),
             _predictionsTable(ai),
@@ -211,6 +215,26 @@ class ReportPdfBuilder {
         headerDecoration: const pw.BoxDecoration(color: _primary),
         cellStyle: const pw.TextStyle(fontSize: 10),
         cellAlignments: const {1: pw.Alignment.centerRight, 2: pw.Alignment.centerRight},
+        border: pw.TableBorder.all(color: _line, width: 0.6),
+        cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      );
+
+  /// The two models combined (see combineFindings): one row per finding.
+  pw.Widget _findingsTable(AiResultModel ai) => pw.TableHelper.fromTextArray(
+        headers: const ['Condition', 'Model confidence'],
+        data: [
+          for (final f in ai.findings)
+            [
+              f.name,
+              f.source == 'anemia'
+                  ? (f.anemiaWord ?? '-')
+                  : (f.confidence == null ? '-' : pct(f.confidence!)),
+            ],
+        ],
+        headerStyle: pw.TextStyle(font: bold, fontSize: 10, color: PdfColors.white),
+        headerDecoration: const pw.BoxDecoration(color: _primary),
+        cellStyle: const pw.TextStyle(fontSize: 10),
+        cellAlignments: const {1: pw.Alignment.centerRight},
         border: pw.TableBorder.all(color: _line, width: 0.6),
         cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       );

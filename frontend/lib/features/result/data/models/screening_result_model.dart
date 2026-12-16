@@ -35,6 +35,126 @@ BodySurface? bodySurfaceFromApi(String value) {
   return null;
 }
 
+/// Model class names that mean "nothing found".
+bool isHealthyLabel(String? label) {
+  final l = (label ?? '').trim().toLowerCase();
+  return l.isEmpty || l.startsWith('healthy') || l == 'normal' || l == 'non_anemic' || l == 'non-anemic' || l == 'not anemic';
+}
+
+const Map<String, String> _kReadableLabels = {
+  'ALM': 'Acral lentiginous melanoma (ALM)',
+  'OCA': 'Oral cancer (OCA)',
+  'OPMD': 'Oral potentially malignant disorder (OPMD)',
+  'ANEMIA': 'Anemia',
+};
+
+/// Raw model class -> readable name. "Nail_Psoriasis" -> "Nail psoriasis",
+/// "Healthy_Nail" -> "Healthy", "ALM" -> "Acral lentiginous melanoma (ALM)".
+String readableFinding(String raw) {
+  if (isHealthyLabel(raw)) return 'Healthy';
+  final known = _kReadableLabels[raw.trim().toUpperCase()];
+  if (known != null) return known;
+  return conditionLabel(raw);
+}
+
+/// One finding shown on the Results screen and in the PDF.
+class FindingModel {
+  const FindingModel({required this.label, this.confidence, this.source = 'disease', this.anemiaWord});
+
+  /// Raw label: a disease class (e.g. ALM), "Anemia" or "Healthy".
+  final String label;
+
+  /// 0..1: the disease model's top probability, or p_anemic for anemia.
+  final double? confidence;
+
+  /// disease | anemia | healthy
+  final String source;
+
+  /// Unlikely / Possible / Likely (anemia only).
+  final String? anemiaWord;
+
+  bool get isHealthy => source == 'healthy';
+  String get name => readableFinding(label);
+}
+
+/// "Anemic"/p_anemic -> Unlikely (<35%), Possible (35-65%), Likely (>=65%).
+String anemiaWord(double p) => p >= 0.65 ? 'Likely' : (p >= 0.35 ? 'Possible' : 'Unlikely');
+
+/// Combines the two models of one photo (disease model + anemia model):
+///  * one says healthy, the other finds a disease -> only the disease
+///  * both find something (and it is different)  -> both
+///  * both find the same thing                    -> it once
+///  * both say healthy                            -> one "Healthy"
+List<FindingModel> combineFindings(List<FindingModel> parts) {
+  final out = <FindingModel>[];
+  for (final f in parts) {
+    if (f.isHealthy) continue;
+    if (out.any((o) => o.label.toLowerCase() == f.label.toLowerCase())) continue;
+    out.add(f);
+  }
+  if (out.isEmpty) {
+    final healthy = parts.where((f) => f.isHealthy).toList();
+    return [healthy.isNotEmpty ? healthy.first : const FindingModel(label: 'Healthy', source: 'healthy')];
+  }
+  return out;
+}
+
+/// One block of `ai_result.surfaces` (one photo, two models).
+class SurfaceResultModel {
+  const SurfaceResultModel({
+    required this.surface,
+    required this.riskLevelText,
+    required this.diseaseLabel,
+    this.diseaseConfidence,
+    this.anemiaCall,
+    this.pAnemic,
+    this.photoId,
+  });
+
+  final String surface; // oral | nail | eye (or oral_cavity | fingernails | conjunctiva)
+  final String riskLevelText;
+  final String diseaseLabel;
+  final double? diseaseConfidence;
+  final String? anemiaCall; // Anemic | Normal | null (oral has no anemia model)
+  final double? pAnemic;
+  final String? photoId;
+
+  bool get anemic => (anemiaCall ?? '').trim().toLowerCase() == 'anemic';
+
+  /// The findings of this photo after combining the two models.
+  List<FindingModel> get findings {
+    final parts = <FindingModel>[
+      isHealthyLabel(diseaseLabel)
+          ? FindingModel(label: 'Healthy', confidence: diseaseConfidence, source: 'healthy')
+          : FindingModel(label: diseaseLabel, confidence: diseaseConfidence),
+      if (anemiaCall != null)
+        anemic
+            ? FindingModel(
+                label: 'Anemia',
+                confidence: pAnemic,
+                source: 'anemia',
+                anemiaWord: pAnemic == null ? null : anemiaWord(pAnemic!),
+              )
+            : const FindingModel(label: 'Healthy', source: 'healthy'),
+    ];
+    return combineFindings(parts);
+  }
+
+  factory SurfaceResultModel.fromJson(Map<String, dynamic> json) {
+    final disease = json['disease'] is Map ? Map<String, dynamic>.from(json['disease'] as Map) : const <String, dynamic>{};
+    final anemia = json['anemia'] is Map ? Map<String, dynamic>.from(json['anemia'] as Map) : null;
+    return SurfaceResultModel(
+      surface: json['surface']?.toString() ?? '',
+      riskLevelText: json['risk_level']?.toString() ?? '',
+      diseaseLabel: disease['label']?.toString() ?? '',
+      diseaseConfidence: (disease['confidence'] as num?)?.toDouble(),
+      anemiaCall: anemia?['call']?.toString(),
+      pAnemic: (anemia?['p_anemic'] as num?)?.toDouble(),
+      photoId: json['photo_id']?.toString(),
+    );
+  }
+}
+
 double _num(dynamic v) => (v as num?)?.toDouble() ?? 0;
 
 /// One row of `ai_result.predictions`.
@@ -97,6 +217,7 @@ class AiResultModel {
     required this.needsReferral,
     required this.predictions,
     required this.heatmaps,
+    this.surfaces = const [],
   });
 
   final String resultId;
@@ -106,6 +227,15 @@ class AiResultModel {
   final bool needsReferral;
   final List<ConditionPredictionModel> predictions;
   final List<HeatmapModel> heatmaps;
+
+  /// One block per photo from the two models (new backend). Empty for old results.
+  final List<SurfaceResultModel> surfaces;
+
+  /// What the Results screen and the PDF show: the two models combined
+  /// (see [combineFindings]), over all photos. Empty for old results,
+  /// which still use [topPrediction].
+  List<FindingModel> get findings =>
+      surfaces.isEmpty ? const [] : combineFindings([for (final s in surfaces) ...s.findings]);
 
   RiskLevel? get risk => riskLevelFromApi(riskLevelText);
 
@@ -132,6 +262,10 @@ class AiResultModel {
         heatmaps: [
           for (final e in (json['heatmaps'] as List<dynamic>? ?? const []))
             HeatmapModel.fromJson(Map<String, dynamic>.from(e as Map)),
+        ],
+        surfaces: [
+          for (final e in (json['surfaces'] as List<dynamic>? ?? const []))
+            if (e is Map) SurfaceResultModel.fromJson(Map<String, dynamic>.from(e)),
         ],
       );
 }
